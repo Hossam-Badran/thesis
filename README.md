@@ -7,7 +7,7 @@ Notebooks hold no logic; all code is in `src/`.
 
 ## Status
 `PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging), step 2 (checkpoint, resumable sampler), step 3 (fixtures + the six invariant tests), step 4 (data: prepare, reserve_split, weak_label, folds, datasets).
-Next: step 5 (models). Open before real stage-A data: N12 (weak-pool sampling), Q4/Q5 (weak-label rule), N13.
+Next: step 5 (models). Decided 2026-12-14: N3, N11, N12, N13, Q4, Q5. Corpus version: video_games_v2.
 
 ## Setup (laptop)
 ```bash
@@ -33,7 +33,7 @@ python -m src.train --config configs/prepare.yaml       --set run_name=prepare_v
 python -m src.train --config configs/reserve_split.yaml --set run_name=reserve_v1   # 1,100 reserved, weak pool once N12 is set
 python -m src.train --config configs/weak_label.yaml    --set run_name=weak_label_v1  # nlptown p(stars) per sentence (GPU)
 ```
-Outputs go to `DATA_ROOT/processed/video_games_v1/`. Every stage resumes when re-run with the same command.
+Outputs go to `DATA_ROOT/processed/video_games_v2/` (v2 adds the N13 long-sentence filter). Every stage resumes when re-run with the same command.
 
 Training (steps 6+, not implemented yet):
 ```bash

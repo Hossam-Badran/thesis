@@ -14,8 +14,11 @@ data:
   exclude_human_products: true
   n_reviews: 20000
   weak_labeler: nlptown/bert-base-multilingual-uncased-sentiment   # sentence -> predicted stars 1-5
-  val_split: {group_key: parent_asin, fraction: null}   # product-grouped weak-label val for best.pt (decided, N4); fraction TO CONFIRM (N11)
-  weak_label_rule: argmin_abs(predicted_stars - review_stars)   # expected value vs argmax: TO CONFIRM
+  val_split: {group_key: parent_asin, fraction: 0.05}   # product-grouped weak-label val for best.pt (N4, N11 decided)
+  weak_label_rule:            # decided Q4, Q5 (2026-12-14); see src/data/weak_labels.py
+    stars: expected_value     # predicted stars = sum_k k * p(k)
+    tie_break: more_confident # higher max probability wins; remaining exact ties -> lowest original index
+    drop: {max_distance: 1.0} # drop the review if the closest sentence is > 1.0 star away (count reported)
 optim:
   lr: 2.0e-5                  # TO CONFIRM (#6)
   epochs: 2

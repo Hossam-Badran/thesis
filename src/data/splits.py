@@ -9,8 +9,9 @@ Stage ``reserve_split`` (decided 2026-12-14, Q3 and N2):
   - the weak pool is drawn from the remaining products only once ``weak_pool.sampling`` is set (N12).
 
 Folds (stage B) and the inner validation split (decided N4: carved from the 4 training folds, product
-grouped) are assigned per product. Their strategy (N3) and size (N11) are still open, so the config
-values must be set before they run.
+grouped) are assigned per product. Decided N3: sklearn StratifiedGroupKFold by stars, grouped by
+parent_asin. Decided N11: inner validation = 15% of training-fold products (stage B), 5% of weak-pool
+products (stage A). The pilot 50 and the ~200 extension are reserve_rank 0-49 and 0-199 (N3).
 """
 from __future__ import annotations
 
@@ -66,9 +67,12 @@ def reserve(corpus: pd.DataFrame, n_reviews: int, ratings: Sequence[int], seed: 
     return out.reset_index(drop=True)
 
 
-def draw_weak_pool(eligible: pd.DataFrame, n_reviews: int, sampling: str, seed: int, group_key: str = "parent_asin") -> pd.DataFrame:
-    """Implemented options for N12 (open); the choice is the user's."""
+def draw_weak_pool(eligible: pd.DataFrame, n_reviews: int, sampling: str, seed: int,
+                   group_key: str = "parent_asin") -> tuple[pd.DataFrame, dict]:
+    """Draw the weak pool. Decided N12: ``stratified_rating`` (n/5 per star; a star level that runs short
+    is taken whole and its shortfall reported, not made up from other stars). Returns (pool, report)."""
     rng = np.random.default_rng(seed)
+    report: dict[str, Any] = {"sampling": sampling, "requested": int(n_reviews)}
     eligible = eligible.sort_values("review_id", kind="mergesort").reset_index(drop=True)
     if sampling == "uniform":
         idx = rng.choice(len(eligible), size=min(n_reviews, len(eligible)), replace=False)
@@ -76,15 +80,25 @@ def draw_weak_pool(eligible: pd.DataFrame, n_reviews: int, sampling: str, seed: 
         firsts = eligible.groupby(group_key, sort=True).apply(lambda g: g.index[int(rng.integers(len(g)))], include_groups=False)
         idx = rng.choice(firsts.to_numpy(), size=min(n_reviews, len(firsts)), replace=False)
     elif sampling == "stratified_rating":
+        if n_reviews % 5:
+            raise SplitError(f"weak_pool.n_reviews={n_reviews} must be divisible by 5 for stratified_rating")
         stars = eligible["rating"].round().astype(int)
         per = n_reviews // 5
-        idx = np.concatenate([rng.choice(np.flatnonzero(stars == s), size=min(per, int((stars == s).sum())), replace=False)
-                              for s in range(1, 6)])
+        parts, per_star = [], {}
+        for s in range(1, 6):
+            members = np.flatnonzero(stars == s)
+            take = min(per, len(members))
+            parts.append(rng.choice(members, size=take, replace=False))
+            per_star[str(s)] = {"target": per, "available": int(len(members)), "drawn": int(take), "shortfall": int(per - take)}
+        idx = np.concatenate(parts)
+        report["per_star"] = per_star
+        report["total_shortfall"] = int(sum(v["shortfall"] for v in per_star.values()))
     else:
         raise SplitError(f"unknown weak_pool.sampling {sampling!r}")
-    if len(idx) < n_reviews:
+    if sampling != "stratified_rating" and len(idx) < n_reviews:
         raise SplitError(f"weak pool: only {len(idx)} reviews available for {n_reviews} requested ({sampling})")
-    return eligible.iloc[np.sort(idx)].reset_index(drop=True)
+    report["drawn"] = int(len(idx))
+    return eligible.iloc[np.sort(idx)].reset_index(drop=True), report
 
 
 def run_reserve_split(cfg: dict, ctx: Any = None) -> dict:
@@ -121,11 +135,11 @@ def run_reserve_split(cfg: dict, ctx: Any = None) -> dict:
     if wcfg.get("sampling") is None:
         print("[reserve_split] weak_pool.sampling is not set (open question N12): the weak pool is NOT drawn yet.")
     else:
-        pool = draw_weak_pool(eligible, int(wcfg["n_reviews"]), wcfg["sampling"], int(wcfg["seed"]), group_key)
+        pool, pool_report = draw_weak_pool(eligible, int(wcfg["n_reviews"]), wcfg["sampling"], int(wcfg["seed"]), group_key)
         check_product_disjoint(set(pool[group_key]), [reserved_products])
         write_parquet(pool, out_dir / "weak_pool.parquet", {"params": {"weak_pool": wcfg, "group_key": group_key}})
         manifest["weak_pool"] = {"n_reviews": int(len(pool)), "n_products": int(pool[group_key].nunique()),
-                                 "sampling": wcfg["sampling"], "seed": wcfg["seed"]}
+                                 "seed": wcfg["seed"], **pool_report}
     check_product_disjoint(set(eligible[group_key]), [reserved_products])
     manifest["products"] = {"reserved": sorted(reserved_products)}
     atomic_write_text(out_dir / "split_manifest.json", json.dumps(manifest, indent=2))
@@ -154,17 +168,16 @@ def assign_folds(products: Sequence[str], n_folds: int, seed: int, strategy: str
         order = rng.permutation(len(uniq))
         return {uniq[j]: int(i % n_folds) for i, j in enumerate(order)}
     if strategy == "stratified_group_kfold":
+        from sklearn.model_selection import StratifiedGroupKFold
+
         if strata is None:
             raise SplitError("stratified_group_kfold needs a stratum per product")
-        by_stratum: dict[Any, list[str]] = {}
-        for p in uniq:
-            by_stratum.setdefault(strata[p], []).append(p)
-        out, offset = {}, 0
-        for key in sorted(by_stratum, key=str):
-            members = by_stratum[key]
-            for i, j in enumerate(rng.permutation(len(members))):
-                out[members[j]] = int((offset + i) % n_folds)
-            offset += len(members)  # continue the round robin so fold sizes stay balanced overall
+        y = np.array([str(strata[p]) for p in uniq])
+        splitter = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+        out: dict[str, int] = {}
+        for fold, (_, test_idx) in enumerate(splitter.split(np.zeros(len(uniq)), y, groups=np.array(uniq))):
+            for i in test_idx:
+                out[uniq[i]] = fold
         return out
     raise SplitError(f"unknown fold strategy {strategy!r}; options {FOLD_STRATEGIES}")
 

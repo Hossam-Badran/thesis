@@ -10,10 +10,11 @@ data:
   dataset: amazon_reviews_2023
   category: Video_Games
   raw_file: data:raw/Video_Games.jsonl
-  processed_dir: data:processed/video_games_v1   # one directory per corpus version; never overwritten
+  processed_dir: data:processed/video_games_v2   # one directory per corpus version; never overwritten (v2: N13 filter)
   min_sentences: 25
   group_key: parent_asin
   segmenter: {name: pysbd, version: 0.3.4}       # decided Q1 (2026-12-14); checked against the installed version
+  max_sentence_tokens: {tokenizer: siebert/sentiment-roberta-large-english, max_tokens: 512}   # decided N13: exclude reviews with a longer sentence (special tokens counted)
   include_title: false                           # decided N1: title is metadata only, never a sentence or model input
   dedup: [text_lower_ws_keep_earliest, user_product_keep_earliest]   # decided Q2, applied in this order
   review_id: sha1_user_asin_parent_ts            # N5 proposal, still OPEN (docs/OPEN_QUESTIONS.md)

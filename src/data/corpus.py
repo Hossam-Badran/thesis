@@ -7,6 +7,8 @@ Filters, in this order, with the count after each (``filter_counts.json``):
      timestamp (ties: earliest raw line)                                    -- decided Q2
   4. repeat reviews by the same user_id on the same parent_asin, keep the earliest  -- decided Q2
   5. fewer than ``data.min_sentences`` sentences (pySBD, <br> -> newline, newlines are boundaries) -- Q1
+  6. a sentence longer than ``data.max_sentence_tokens.max_tokens`` under its tokenizer (SiEBERT,
+     special tokens counted); excluded review ids go to excluded_long_sentence.json -- decided N13
 The title is never segmented or counted; it is stored as metadata only (decided N1).
 
 Pass 1 (``scan.parquet``) reads every line once and keeps only numbers and 64-bit hashes, so the
@@ -35,7 +37,7 @@ from src.utils import config as C
 from src.utils import paths
 from src.utils.io import atomic_write, atomic_write_text
 
-PREPARE_DATA_KEYS = ("raw_file", "min_sentences", "segmenter", "include_title", "dedup", "review_id")
+PREPARE_DATA_KEYS = ("raw_file", "min_sentences", "segmenter", "include_title", "dedup", "review_id", "max_sentence_tokens")
 DEDUP_RULES = ["text_lower_ws_keep_earliest", "user_product_keep_earliest"]
 META_FIELDS = ("parent_asin", "asin", "user_id", "timestamp", "rating", "title", "helpful_vote", "verified_purchase")
 
@@ -85,6 +87,9 @@ def check_config(cfg: dict) -> None:
         raise PrepareError(f"data.dedup must be {DEDUP_RULES} (decided Q2).")
     if data.get("review_id") != "sha1_user_asin_parent_ts":
         raise PrepareError("data.review_id: only sha1_user_asin_parent_ts is implemented.")
+    tok_cfg = data.get("max_sentence_tokens") or {}
+    if not tok_cfg.get("tokenizer") or not tok_cfg.get("max_tokens"):
+        raise PrepareError("data.max_sentence_tokens needs a tokenizer and max_tokens (decided N13).")
     seg_cfg = data.get("segmenter") or {}
     info = segmenter_info()
     if seg_cfg.get("name") != info["name"] or str(seg_cfg.get("version")) != info["version"]:
@@ -297,18 +302,20 @@ def run_prepare(cfg: dict, ctx: Any = None) -> dict:
     if missing:
         raise PrepareError(f"{len(missing)} de-duplicated reviews have no segmentation result (corrupt shard?)")
 
-    corpus = seg[seg["n_sentences"] >= min_sentences].copy()
-    corpus = corpus.astype({"timestamp": "int64", "helpful_vote": "int64", "verified_purchase": bool, "rating": "float64"})
-    corpus["review_id"] = [make_review_id(u, a, p, t) for u, a, p, t in
-                           zip(corpus["user_id"], corpus["asin"], corpus["parent_asin"], corpus["timestamp"])]
-    if corpus["review_id"].duplicated().any():
+    long_reviews = seg[seg["n_sentences"] >= min_sentences].copy()
+    long_reviews = long_reviews.astype({"timestamp": "int64", "helpful_vote": "int64", "verified_purchase": bool, "rating": "float64"})
+    long_reviews["review_id"] = [make_review_id(u, a, p, t) for u, a, p, t in
+                                 zip(long_reviews["user_id"], long_reviews["asin"], long_reviews["parent_asin"], long_reviews["timestamp"])]
+    if long_reviews["review_id"].duplicated().any():
         raise PrepareError("review_id collision in the corpus")
-    tok_name = (cfg.get("prepare") or {}).get("token_audit_tokenizer")
-    if tok_name:
-        corpus["max_sentence_tokens"] = token_audit(corpus["sentences"], tok_name)
-    corpus = corpus.sort_values("raw_line")[["review_id", "raw_line", "parent_asin", "asin", "user_id", "timestamp",
-                                             "rating", "title", "helpful_vote", "verified_purchase", "n_sentences",
-                                             "sentences"] + (["max_sentence_tokens"] if tok_name else [])]
+    tok_cfg = cfg["data"]["max_sentence_tokens"]
+    max_tokens = int(tok_cfg["max_tokens"])
+    long_reviews["max_sentence_tokens"] = token_audit(long_reviews["sentences"], tok_cfg["tokenizer"])
+    too_long = long_reviews["max_sentence_tokens"] > max_tokens
+    excluded = long_reviews.loc[too_long, ["review_id", "raw_line", "parent_asin", "rating", "n_sentences", "max_sentence_tokens"]]
+    corpus = long_reviews[~too_long].sort_values("raw_line")[
+        ["review_id", "raw_line", "parent_asin", "asin", "user_id", "timestamp", "rating", "title", "helpful_vote",
+         "verified_purchase", "n_sentences", "sentences", "max_sentence_tokens"]]
 
     counts = {
         "raw_lines": scan_info["raw_lines"],
@@ -316,19 +323,22 @@ def run_prepare(cfg: dict, ctx: Any = None) -> dict:
         "dropped_empty_text": scan_info["empty_text"],
         "after_nonempty": int(len(scanned)),
         **dedup_counts,
-        f"dropped_below_{min_sentences}_sentences": int(len(deduped) - len(corpus)),
+        f"dropped_below_{min_sentences}_sentences": int(len(deduped) - len(long_reviews)),
+        f"after_min_{min_sentences}_sentences": int(len(long_reviews)),
+        f"dropped_sentence_over_{max_tokens}_tokens": int(too_long.sum()),
         "final_reviews": int(len(corpus)),
         "final_products": int(corpus["parent_asin"].nunique()),
         "final_by_rating": {str(int(k)): int(v) for k, v in corpus["rating"].value_counts().sort_index().items()},
     }
-    if tok_name:
-        counts[f"reviews_with_a_sentence_over_512_tokens[{tok_name}]"] = int((corpus["max_sentence_tokens"] > 512).sum())
+    counts["sentence_token_filter"] = {"tokenizer": tok_cfg["tokenizer"], "max_tokens": max_tokens, "special_tokens_counted": True}
 
     deduped = deduped.assign(n_sentences=deduped["raw_line"].map(n_by_line).astype(int))
-    kept_mask = deduped["n_sentences"] >= min_sentences
+    kept_mask = deduped["raw_line"].isin(set(corpus["raw_line"]))
+    short_mask = deduped["n_sentences"] < min_sentences
     comparison = {
         "kept": _group_stats(deduped[kept_mask]),
-        f"discarded_below_{min_sentences}_sentences": _group_stats(deduped[~kept_mask]),
+        f"discarded_below_{min_sentences}_sentences": _group_stats(deduped[short_mask]),
+        f"discarded_sentence_over_{max_tokens}_tokens": _group_stats(deduped[~kept_mask & ~short_mask]),
         "kept_n_sentences": {q: float(corpus["n_sentences"].quantile(float(q))) for q in ("0.5", "0.9", "0.99")}
         | {"max": int(corpus["n_sentences"].max()) if len(corpus) else 0},
     }
@@ -339,6 +349,7 @@ def run_prepare(cfg: dict, ctx: Any = None) -> dict:
     atomic_write_text(out_dir / "corpus_meta.json", json.dumps(meta, indent=2))
     atomic_write_text(out_dir / "filter_counts.json", json.dumps(counts, indent=2))
     atomic_write_text(out_dir / "kept_vs_discarded.json", json.dumps(comparison, indent=2))
+    atomic_write_text(out_dir / "excluded_long_sentence.json", excluded.to_json(orient="records", indent=2))
     if ctx is not None:
         ctx.write_json("filter_counts.json", counts)
         ctx.write_json("kept_vs_discarded.json", comparison)

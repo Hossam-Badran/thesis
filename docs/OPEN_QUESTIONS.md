@@ -28,13 +28,19 @@ Write your answer after each `->`. Claude Code must not decide these on its own.
 - Q3 Human sample: at most one review per product, stratified equally across star ratings 1-5.
 - N1 Title: excluded from the sentences and from every model's input; kept only as metadata.
 - N2 Reservation: about 1,100 reviews (one per product, fixed seed) are reserved before the weak pool is drawn.
+- N12 Weak-pool sampling: `stratified_rating`, equal per star; if a star level runs short, take all of it and report the shortfall.
+- N13 Long sentences: exclude reviews containing a sentence over 512 RoBERTa tokens (SiEBERT tokenizer, special tokens included); reported as a filter in filter_counts.json.
+- Q4 Weak-label rule: predicted stars = expected value of p(1..5); ties go to the sentence with the higher max probability.
+- Q5 Drop a weak-pool review if its closest sentence is more than 1.0 star away from the review's stars; report the count.
+- N3 The pilot 50 and the ~200 extension are the first reviews of the 500 in `reserve_rank` order. Folds: StratifiedGroupKFold by stars, grouped by parent_asin.
+- N11 Inner validation: 15% of training-fold products (stage B); 5% of weak-pool products (stage A).
 
 ## A Data and weak labels
 1. Sentence segmenter and version (pySBD / spaCy / NLTK punkt)? -> decided 2026-12-14 (see Decided)
 2. De-duplication rule? -> decided 2026-12-14 (see Decided)
 3. How the 500 human reviews are sampled (uniform, or stratified by stars)? -> decided 2026-12-14 (see Decided)
-4. Weak-label details: predicted stars as the expected value (sum of p(k)·k) or the argmax class (proposed: expected value), and tie-break when two sentences are equally close (proposed: the more confident one)? ->
-5. Drop weak-pool reviews where no sentence clearly matches the stars? ->
+4. Weak-label details: predicted stars as the expected value (sum of p(k)·k) or the argmax class (proposed: expected value), and tie-break when two sentences are equally close (proposed: the more confident one)? -> decided 2026-12-14 (see Decided)
+5. Drop weak-pool reviews where no sentence clearly matches the stars? -> decided 2026-12-14 (see Decided)
 6. Learning rate, epochs, batch size for stages A and B? ->
 7. Seeds (placeholder [13, 42, 2026])? ->
 
@@ -73,7 +79,7 @@ Write your answer after each `->`. Claude Code must not decide these on its own.
 ## N New questions raised in PLAN.md (2026-12-13)
 1. N1 Title: Amazon 2023 stores `title` apart from `text`, and titles are often verdict-like ("Great alt to pro controller"). Is the title a sentence of the review (counted toward the 25, movable, a verdict candidate), or excluded? -> decided 2026-12-14 (see Decided)
 2. N2 Reservation size: the weak pool must exclude every product that will ever be annotated (pilot 50, a fresh 50 if kappa < 0.4, the 500, a possible expansion to 800-1000 under G). How many reviews' products to reserve up front: 500, or about 1,100? -> decided 2026-12-14 (see Decided)
-3. N3 Pilot overlap and fold stratification: are the pilot 50 (and the ~200 extension) a subset of the 500? Product-grouped folds stratified (StratifiedGroupKFold by none / position bucket / stars) or plain GroupKFold? ->
+3. N3 Pilot overlap and fold stratification: are the pilot 50 (and the ~200 extension) a subset of the 500? Product-grouped folds stratified (StratifiedGroupKFold by none / position bucket / stars) or plain GroupKFold? -> decided 2026-12-14 (see Decided)
 4. N4 Model selection in stage B -> decided 2026-12-13: option (b), see Decided above.
 5. N5 `review_id`: the raw data has none. Proposal: `sha1(user_id|asin|parent_asin|timestamp)[:16]`. The annotation template says `product_id`: rename to `parent_asin`, or keep and map? ->
 6. N6 Detector head -> decided 2026-12-13: drop SiEBERT's sentiment head, fresh linear scorer.
@@ -81,7 +87,7 @@ Write your answer after each `->`. Claude Code must not decide these on its own.
 8. N8 Guideline TO CONFIRMs not listed above: mixed-overall sentences (verdict or `none`?); one verdict per review vs several; two candidates with opposite directions -> `none`? ->
 9. N9 Verdict index in E (`e_movement.yaml: verdict_index_source`): is the moved sentence always the human-resolved verdict? ->
 10. N10 Seeds x folds budget: 5 folds x 3 seeds x {main, ablation} = 30 RoBERTa-large stage-B runs. All of them, or seeds for the main run only? ->
-11. N11 Validation split sizes (follows from N4): what fraction of the 4 training folds' products forms the stage-B inner validation split, and what fraction of the weak pool's products forms the stage-A validation split? ->
-12. N12 Weak-pool sampling (raised in step 4): how are the ~20,000 weak-pool reviews drawn from the long reviews of non-reserved products? Implemented options: `uniform` (simple random sample), `stratified_rating` (equal per star, like the human sample), `one_per_product`. Until this is set, `reserve_split` reserves the annotation pool but does not draw the weak pool. ->
-13. N13 Sentences over 512 tokens (raised in step 4): protocol H requires every sentence to fit RoBERTa's 512 tokens; `prepare` counts the reviews that contain a longer sentence (`filter_counts.json`). Nothing is truncated. Exclude those reviews (and report the count, as H does for whole-review windows), or something else? ->
+11. N11 Validation split sizes (follows from N4): what fraction of the 4 training folds' products forms the stage-B inner validation split, and what fraction of the weak pool's products forms the stage-A validation split? -> decided 2026-12-14 (see Decided)
+12. N12 Weak-pool sampling (raised in step 4): how are the ~20,000 weak-pool reviews drawn from the long reviews of non-reserved products? Implemented options: `uniform` (simple random sample), `stratified_rating` (equal per star, like the human sample), `one_per_product`. Until this is set, `reserve_split` reserves the annotation pool but does not draw the weak pool. -> decided 2026-12-14 (see Decided)
+13. N13 Sentences over 512 tokens (raised in step 4): protocol H requires every sentence to fit RoBERTa's 512 tokens; `prepare` counts the reviews that contain a longer sentence (`filter_counts.json`). Nothing is truncated. Exclude those reviews (and report the count, as H does for whole-review windows), or something else? -> decided 2026-12-14 (see Decided)
 

@@ -12,9 +12,12 @@ data:
   annotations: repo:data/annotation/annotations.csv
   n_folds: 5
   fold: 0                     # loop 0..4 with --set data.fold=k
+  fold_strategy: stratified_group_kfold   # decided N3: sklearn StratifiedGroupKFold, stratified by stars, grouped by parent_asin
+  fold_stratify: rating
+  fold_seed: 2026
   # Inner validation (decided 2026-12-13, N4 option b): product-grouped split carved from the 4 training
   # folds; used for best.pt and the none threshold. The held-out test fold never chooses anything.
-  inner_val: {group_key: parent_asin, fraction: null}   # fraction TO CONFIRM (N11)
+  inner_val: {group_key: parent_asin, fraction: 0.15}   # decided N11
   none_threshold: tuned_on_inner_val   # rule TO CONFIRM (#8)
 optim:
   lr: 2.0e-5                  # TO CONFIRM (#6)

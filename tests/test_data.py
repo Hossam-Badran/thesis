@@ -74,7 +74,7 @@ def env(tmp_path, monkeypatch):
 
 def _prepare_args(run="prep", *extra):
     sets = ["data.raw_file=data:raw/toy.jsonl", "data.processed_dir=data:processed/toy", "data.min_sentences=3",
-            "prepare.workers=0", "prepare.shard_lines=3", f"prepare.token_audit_tokenizer={TINY}", f"run_name={run}", *extra]
+            "prepare.workers=0", "prepare.shard_lines=3", f"data.max_sentence_tokens.tokenizer={TINY}", f"run_name={run}", *extra]
     return ["--config", "configs/prepare.yaml", *sum((["--set", s] for s in sets), [])]
 
 
@@ -84,9 +84,10 @@ def test_prepare_counts_and_corpus(env):
         "raw_lines": 8, "dropped_parse_errors": 1, "dropped_empty_text": 1, "after_nonempty": 6,
         "dropped_text_duplicates": 1, "after_text_dedup": 5,
         "dropped_user_product_repeats": 1, "after_user_product_dedup": 4,
-        "dropped_below_3_sentences": 1, "final_reviews": 3, "final_products": 3,
+        "dropped_below_3_sentences": 1, "after_min_3_sentences": 3,
+        "dropped_sentence_over_512_tokens": 0, "final_reviews": 3, "final_products": 3,
         "final_by_rating": {"2": 1, "5": 2},
-        f"reviews_with_a_sentence_over_512_tokens[{TINY}]": 0,
+        "sentence_token_filter": {"tokenizer": TINY, "max_tokens": 512, "special_tokens_counted": True},
     }
     out = env / "data" / "processed" / "toy"
     corpus = pd.read_parquet(out / "corpus.parquet")
@@ -122,6 +123,18 @@ def test_prepare_resumes_shards_and_refuses_other_config(env):
         main(_prepare_args("prep2", "data.min_sentences=2"))
 
 
+def test_prepare_excludes_reviews_with_a_long_sentence(env):
+    # "Earlier." etc. are 3-4 tokens with <s></s>; "Second"/"Third" are 3. Line 1's "alpha." pieces: 4 at most.
+    counts = main(_prepare_args("p_tok", "data.max_sentence_tokens.max_tokens=3", "data.processed_dir=data:processed/tok"))
+    out = env / "data" / "processed" / "tok"
+    excluded = json.loads((out / "excluded_long_sentence.json").read_text())
+    assert counts["dropped_sentence_over_3_tokens"] == len(excluded) > 0
+    assert counts["final_reviews"] == counts["after_min_3_sentences"] - len(excluded)
+    corpus = pd.read_parquet(out / "corpus.parquet")
+    assert (corpus["max_sentence_tokens"] <= 3).all()
+    assert not set(corpus["review_id"]) & {e["review_id"] for e in excluded}
+
+
 def test_prepare_with_worker_pool(env):
     counts = main(_prepare_args("prep_pool", "prepare.workers=2"))
     assert counts["final_reviews"] == 3
@@ -139,7 +152,7 @@ def test_entrypoint_resume_rules(env):
     with pytest.raises(RunError, match="--resume never"):
         main(_prepare_args() + ["--resume", "never"])
     with pytest.raises(RunError, match="different config"):
-        main(_prepare_args("prep", "prepare.token_audit_tokenizer=null"))
+        main(_prepare_args("prep", "prepare.task_reviews=7"))
 
 
 # ---------------- reservation (Q3, N2) and weak pool ----------------
@@ -180,11 +193,22 @@ def test_weak_pool_disjoint_from_reserve(sampling):
     corpus = _toy_corpus(200)
     res = reserve(corpus, 20, [1, 2, 3, 4, 5], seed=2026)
     eligible = corpus[~corpus["parent_asin"].isin(set(res["parent_asin"]))]
-    pool = draw_weak_pool(eligible, 50, sampling, seed=3)
-    assert len(pool) == 50
+    pool, report = draw_weak_pool(eligible, 50, sampling, seed=3)
+    assert len(pool) == 50 and report["drawn"] == 50
     check_product_disjoint(set(pool["parent_asin"]), [set(res["parent_asin"])])
     if sampling == "one_per_product":
         assert pool["parent_asin"].is_unique
+    if sampling == "stratified_rating":
+        assert pool["rating"].value_counts().tolist() == [10] * 5 and report["total_shortfall"] == 0
+
+
+def test_stratified_weak_pool_takes_short_star_whole_and_reports():
+    corpus = _toy_corpus(300)
+    few_ones = corpus[corpus["rating"] != 1.0].copy()
+    few_ones = pd.concat([few_ones, corpus[corpus["rating"] == 1.0].head(4)])
+    pool, report = draw_weak_pool(few_ones, 50, "stratified_rating", seed=3)
+    assert report["per_star"]["1"] == {"target": 10, "available": 4, "drawn": 4, "shortfall": 6}
+    assert report["total_shortfall"] == 6 and len(pool) == 44 == report["drawn"]
 
 
 def test_reserve_split_stage_end_to_end(env):
@@ -194,12 +218,12 @@ def test_reserve_split_stage_end_to_end(env):
     write_parquet(_toy_corpus(200), out / "corpus.parquet", {"data": corpus_mod._data_view(cfg)})
     args = ["--config", "configs/reserve_split.yaml", "--set", "run_name=res", "--set", "data.processed_dir=data:processed/toy",
             "--set", "reserve.n_reviews=20"]
-    manifest = main(args)
-    assert manifest["weak_pool"] is None  # N12 open: not drawn
+    manifest = main(args + ["--set", "weak_pool.sampling=null"])
+    assert manifest["weak_pool"] is None  # not drawn while sampling is unset
     assert not (out / "weak_pool.parquet").exists()
     assert manifest["reserve"]["by_star"] == {str(s): 4 for s in range(1, 6)}
     manifest = main(args + ["--set", "weak_pool.sampling=uniform", "--set", "weak_pool.n_reviews=30", "--force-resume"])
-    assert manifest["weak_pool"]["n_reviews"] == 30
+    assert manifest["weak_pool"]["n_reviews"] == 30 and manifest["weak_pool"]["sampling"] == "uniform"
     pool, res = pd.read_parquet(out / "weak_pool.parquet"), pd.read_parquet(out / "human_reserve.parquet")
     assert not set(pool["parent_asin"]) & set(res["parent_asin"])
     with pytest.raises(SplitError, match="different reserve parameters"):

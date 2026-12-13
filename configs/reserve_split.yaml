@@ -12,5 +12,5 @@ reserve:
   seed: 2026
 weak_pool:
   n_reviews: 20000
-  sampling: null           # TO CONFIRM (N12): uniform | stratified_rating | one_per_product. Not drawn until set.
+  sampling: stratified_rating   # decided N12: equal per star; a short star level is taken whole and the shortfall reported
   seed: 2026

@@ -4,8 +4,9 @@ experiment: j_pilot
 protocol_section: J
 description: Quick pilot before the full experiment.
 data:
-  start: double_annotated_50
-  extend_to: 200            # only if kappa > 0.6
+  start: double_annotated_50   # decided N3: reserve_rank 0-49 (10 per star)
+  extend_to: 200            # only if kappa > 0.6; decided N3: reserve_rank 0-199 (40 per star)
+  reserve_rank_range: {pilot: [0, 50], extension: [0, 200]}   # half-open, first reviews of the 500
 models:
   llms: 2-3 incl. a smaller one   # see i_llm.yaml
   longformer: sentiment_capable
