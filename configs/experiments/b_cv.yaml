@@ -9,12 +9,12 @@ data:
   n_folds: 5
   group_key: parent_asin
 runs:
-  main:     {init_from: "runs/weak_v1/best.pt"}   # stage A checkpoint (protocol A)
+  main:     {init_from: "run:weak_v1/best.pt"}   # stage A checkpoint (protocol A)
   ablation: {init_from: null}                     # no weak pretraining
 model:
   backbone: siebert/sentiment-roberta-large-english   # SiEBERT, decided 2026-12-13 (RoBERTa-large, 355M)
   reads: sentence              # one sentence at a time, no positional input
-  none_threshold: tuned_on_train_folds   # TO CONFIRM
+  none_threshold: tuned_on_inner_val     # inner product-grouped val from the 4 training folds (N4); rule TO CONFIRM (#8)
 metrics: [top1_acc, top3_acc, top1_acc_by_position_bucket]
 position_buckets: [first_third, middle_third, last_third]   # descriptive, not a leak test
 report: {aggregate: [mean, spread], ci: 0.95}

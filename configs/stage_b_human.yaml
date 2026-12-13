@@ -1,6 +1,6 @@
 # Stage B: fine-tune the verdict detector on ~500 human-annotated reviews,
 # 5-fold CV grouped by product. Test folds use HUMAN labels only.
-# Set model.init_from=runs/<stage A run>/best.pt for the main run; leave null for the ablation (no weak pretraining).
+# Set model.init_from=run:<stage A run>/best.pt for the main run; leave null for the ablation (no weak pretraining).
 stage: human_finetune
 model:
   backbone: siebert/sentiment-roberta-large-english   # SiEBERT, decided 2026-12-13 (RoBERTa-large, 355M)
@@ -9,12 +9,15 @@ model:
   init_from: null
 data:
   pool: human
-  annotations: data/annotation/annotations.csv
+  annotations: repo:data/annotation/annotations.csv
   n_folds: 5
   fold: 0                     # loop 0..4 with --set data.fold=k
-  none_threshold: tuned_on_train_folds   # TO CONFIRM (#12)
+  # Inner validation (decided 2026-12-13, N4 option b): product-grouped split carved from the 4 training
+  # folds; used for best.pt and the none threshold. The held-out test fold never chooses anything.
+  inner_val: {group_key: parent_asin, fraction: null}   # fraction TO CONFIRM (N11)
+  none_threshold: tuned_on_inner_val   # rule TO CONFIRM (#8)
 optim:
-  lr: 2.0e-5                  # TO CONFIRM (#15)
+  lr: 2.0e-5                  # TO CONFIRM (#6)
   epochs: 5
   batch_reviews: 4             # RoBERTa-large on a T4; use grad accumulation if needed
 loss: cross_entropy_over_sentences

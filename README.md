@@ -6,8 +6,14 @@ Laptop (VS Code + Claude Code) -> GitHub -> Colab (GPU) -> Google Drive (runs, c
 Notebooks hold no logic; all code is in `src/`.
 
 ## Status
-Scaffold only. Implementation has not started. Next: Claude Code writes `PLAN.md`
-from `CLAUDE_CODE_PROMPT.md`, you review it, then it implements.
+`PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging).
+Next: step 2 (checkpoint), step 3 (invariant tests). Step 4 (data) waits on Q1, Q2, Q3, N1, N2.
+
+## Setup (laptop)
+```bash
+make install      # installs requirements.txt into .venv (uses uv if present)
+make test         # pytest
+```
 
 ## Paths
 | | Data | Runs |
@@ -15,14 +21,17 @@ from `CLAUDE_CODE_PROMPT.md`, you review it, then it implements.
 | Laptop | `~/thesis-data` | `~/runs` |
 | Colab | `/content/drive/MyDrive/thesis/data` | `/content/drive/MyDrive/thesis/runs` |
 
-Override with `DATA_ROOT` / `RUN_ROOT`. Run outputs never go in the repo.
+Override with `DATA_ROOT` / `RUN_ROOT` / `LOCAL_RUN_ROOT`. Run outputs never go in the repo.
+Paths inside configs carry a root prefix: `run:weak_v1/best.pt`, `data:raw/Video_Games.jsonl`,
+`repo:data/annotation/annotations.csv` (see `src/utils/paths.py`). On Colab, checkpoints are written
+to `/content/runs_local` first, then copied to Drive.
 
 ## Commands (once implemented)
 ```bash
 make smoke                                   # 20-step CPU run, must pass before Colab
 python -m src.train --config configs/stage_a_weak.yaml  --set run_name=weak_v1 --resume auto
 python -m src.train --config configs/stage_b_human.yaml --set run_name=det_from_weak_v1 \
-    --set model.init_from=runs/weak_v1/best.pt --resume auto
+    --set model.init_from=run:weak_v1/best.pt --resume auto
 python -m src.train --config configs/stage_b_human.yaml --set run_name=det_base   # baseline: no weak stage
 bash scripts/pull_run.sh det_from_weak_v1
 ```

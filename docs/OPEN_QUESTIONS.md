@@ -17,6 +17,10 @@ Write your answer after each `->`. Claude Code must not decide these on its own.
 - Laptop: Mac M5 (Apple Silicon, MPS, no CUDA). GitHub user: Hossam-Badran.
 - Sentence sentiment model for the classical method and the verdict-weighted pipeline: `cardiffnlp/twitter-roberta-base-sentiment-latest` (different from the nlptown weak labeller, avoiding circularity).
 - Python 3.12 on the laptop, same as Colab (decided 2026-12-13; 3.9.6 is too old for current libraries).
+- Model selection (N4, option b): stage B carves a product-grouped validation split out of the 4 training folds; it chooses best.pt and the none threshold. The held-out test fold never chooses anything. Stage A uses a product-grouped weak-label validation split for best.pt.
+- Detector head (N6): SiEBERT's 2-class sentiment head is dropped; a fresh linear scorer sits on the `<s>` vector.
+- Single entrypoint for every stage, including non-training ones (prepare, weak_label, predict, experiment): `python -m src.train --config ...`.
+- Config paths carry a root prefix (`run:`, `data:`, `repo:`), resolved by `src/utils/paths.py`.
 
 ## A Data and weak labels
 1. Sentence segmenter and version (pySBD / spaCy / NLTK punkt)? ->
@@ -58,3 +62,16 @@ Write your answer after each `->`. Claude Code must not decide these on its own.
 
 ## J Pilot
 25. Date your supervisor agreed the thresholds? ->
+
+## N New questions raised in PLAN.md (2026-12-13)
+1. N1 Title: Amazon 2023 stores `title` apart from `text`, and titles are often verdict-like ("Great alt to pro controller"). Is the title a sentence of the review (counted toward the 25, movable, a verdict candidate), or excluded? ->
+2. N2 Reservation size: the weak pool must exclude every product that will ever be annotated (pilot 50, a fresh 50 if kappa < 0.4, the 500, a possible expansion to 800-1000 under G). How many reviews' products to reserve up front: 500, or about 1,100? ->
+3. N3 Pilot overlap and fold stratification: are the pilot 50 (and the ~200 extension) a subset of the 500? Product-grouped folds stratified (StratifiedGroupKFold by none / position bucket / stars) or plain GroupKFold? ->
+4. N4 Model selection in stage B -> decided 2026-12-13: option (b), see Decided above.
+5. N5 `review_id`: the raw data has none. Proposal: `sha1(user_id|asin|parent_asin|timestamp)[:16]`. The annotation template says `product_id`: rename to `parent_asin`, or keep and map? ->
+6. N6 Detector head -> decided 2026-12-13: drop SiEBERT's sentiment head, fresh linear scorer.
+7. N7 Disagreement slice: how is "how much the sentences inside one review disagree" measured (e.g. std of cardiffnlp p_pos - p_neg, or share of sentences whose polarity opposes the stars), and with which bins? ->
+8. N8 Guideline TO CONFIRMs not listed above: mixed-overall sentences (verdict or `none`?); one verdict per review vs several; two candidates with opposite directions -> `none`? ->
+9. N9 Verdict index in E (`e_movement.yaml: verdict_index_source`): is the moved sentence always the human-resolved verdict? ->
+10. N10 Seeds x folds budget: 5 folds x 3 seeds x {main, ablation} = 30 RoBERTa-large stage-B runs. All of them, or seeds for the main run only? ->
+11. N11 Validation split sizes (follows from N4): what fraction of the 4 training folds' products forms the stage-B inner validation split, and what fraction of the weak pool's products forms the stage-A validation split? ->

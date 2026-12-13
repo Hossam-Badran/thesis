@@ -5,6 +5,7 @@ seed: 42                  # TO CONFIRM (docs/OPEN_QUESTIONS.md)
 paths:
   data_root: ${DATA_ROOT}  # resolved by src/utils/paths.py
   run_root: ${RUN_ROOT}
+  local_run_root: ${LOCAL_RUN_ROOT}   # checkpoints written here first, then copied to run_root
 data:
   dataset: amazon_reviews_2023
   category: Video_Games
@@ -14,7 +15,7 @@ data:
 checkpoint:
   save_every_steps: 200
   keep_last_k: 3
-  best_metric: val/top1_acc
+  best_metric: val/top1_acc   # 'val' = product-grouped inner validation split, never the test fold (N4)
   best_mode: max
 resume: auto
 logging:

@@ -1,7 +1,15 @@
 .PHONY: install smoke test
+# Laptop: use the project venv (.venv, made by uv, has no pip of its own).
+# Colab: no .venv, so plain `python` (Colab notebooks call pip directly anyway).
+PY ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python)
+
 install:
-	pip install -r requirements.txt
+	@if command -v uv >/dev/null 2>&1; then \
+		uv pip install --python $(PY) -r requirements.txt; \
+	else \
+		$(PY) -m pip install -r requirements.txt; \
+	fi
 smoke:
-	bash scripts/smoke.sh
+	PY=$(PY) bash scripts/smoke.sh
 test:
-	pytest -q tests
+	$(PY) -m pytest -q tests
