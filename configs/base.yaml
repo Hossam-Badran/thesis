@@ -9,9 +9,14 @@ paths:
 data:
   dataset: amazon_reviews_2023
   category: Video_Games
+  raw_file: data:raw/Video_Games.jsonl
+  processed_dir: data:processed/video_games_v1   # one directory per corpus version; never overwritten
   min_sentences: 25
   group_key: parent_asin
-  segmenter: pysbd        # TO CONFIRM
+  segmenter: {name: pysbd, version: 0.3.4}       # decided Q1 (2026-12-14); checked against the installed version
+  include_title: false                           # decided N1: title is metadata only, never a sentence or model input
+  dedup: [text_lower_ws_keep_earliest, user_product_keep_earliest]   # decided Q2, applied in this order
+  review_id: sha1_user_asin_parent_ts            # N5 proposal, still OPEN (docs/OPEN_QUESTIONS.md)
 checkpoint:
   save_every_steps: 200
   keep_last_k: 3

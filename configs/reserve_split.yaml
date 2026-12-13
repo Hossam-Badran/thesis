@@ -1,0 +1,16 @@
+# Stage `reserve_split` (protocol A, B, G): reserve the annotation pool BEFORE the weak pool exists.
+#   python -m src.train --config configs/reserve_split.yaml --set run_name=reserve_v1
+# Decided 2026-12-14: one review per product (Q3, N2), equal numbers per star rating 1-5 (Q3),
+# about 1,100 reviews (N2), fixed seed. Every review of a reserved product is excluded from the weak pool.
+# reserve_rank interleaves the stars, so every prefix of 5k reviews holds k per star
+# (the 500 = ranks 0-499; an expansion takes the next ranks).
+stage: reserve_split
+reserve:
+  n_reviews: 1100          # 220 per star
+  ratings: [1, 2, 3, 4, 5]
+  per_product: 1
+  seed: 2026
+weak_pool:
+  n_reviews: 20000
+  sampling: null           # TO CONFIRM (N12): uniform | stratified_rating | one_per_product. Not drawn until set.
+  seed: 2026

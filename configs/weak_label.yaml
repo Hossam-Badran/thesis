@@ -1,0 +1,10 @@
+# Stage `weak_label` (protocol A): score every weak-pool sentence with the nlptown labeller and store
+# the full p(1..5 stars) per sentence. The rule that turns these into a pseudo verdict (Q4, Q5) is
+# applied when stage A loads the data, so it can change without re-scoring.
+#   python -m src.train --config configs/weak_label.yaml --set run_name=weak_label_v1
+stage: weak_label
+weak_label:
+  model: nlptown/bert-base-multilingual-uncased-sentiment
+  batch_size: 128
+  shard_reviews: 1000      # unit of resume
+  max_tokens: 512          # a longer sentence is an error, never silently truncated (see N13)

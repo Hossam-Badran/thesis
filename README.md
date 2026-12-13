@@ -6,8 +6,8 @@ Laptop (VS Code + Claude Code) -> GitHub -> Colab (GPU) -> Google Drive (runs, c
 Notebooks hold no logic; all code is in `src/`.
 
 ## Status
-`PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging), step 2 (checkpoint, resumable sampler), step 3 (fixtures + the six invariant tests).
-Next: step 4 (data), which waits on Q1, Q2, Q3, N1, N2.
+`PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging), step 2 (checkpoint, resumable sampler), step 3 (fixtures + the six invariant tests), step 4 (data: prepare, reserve_split, weak_label, folds, datasets).
+Next: step 5 (models). Open before real stage-A data: N12 (weak-pool sampling), Q4/Q5 (weak-label rule), N13.
 
 ## Setup (laptop)
 ```bash
@@ -26,7 +26,16 @@ Paths inside configs carry a root prefix: `run:weak_v1/best.pt`, `data:raw/Video
 `repo:data/annotation/annotations.csv` (see `src/utils/paths.py`). On Colab, checkpoints are written
 to `/content/runs_local` first, then copied to Drive.
 
-## Commands (once implemented)
+## Commands
+Data (step 4, implemented):
+```bash
+python -m src.train --config configs/prepare.yaml       --set run_name=prepare_v1   # dedup + segment + filter counts
+python -m src.train --config configs/reserve_split.yaml --set run_name=reserve_v1   # 1,100 reserved, weak pool once N12 is set
+python -m src.train --config configs/weak_label.yaml    --set run_name=weak_label_v1  # nlptown p(stars) per sentence (GPU)
+```
+Outputs go to `DATA_ROOT/processed/video_games_v1/`. Every stage resumes when re-run with the same command.
+
+Training (steps 6+, not implemented yet):
 ```bash
 make smoke                                   # 20-step CPU run, must pass before Colab
 python -m src.train --config configs/stage_a_weak.yaml  --set run_name=weak_v1 --resume auto

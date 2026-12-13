@@ -7,16 +7,67 @@ when sentences are moved. Movement operates on the stored list only and never re
 """
 from __future__ import annotations
 
+import functools
+import importlib.metadata
 import random
+import re
+import warnings
 from dataclasses import dataclass, replace
 from typing import Any, Iterable
 
+# ---------------- segmentation (decided 2026-12-14, Q1) ----------------
+# pySBD, English, clean=False (the text is not rewritten). Before segmenting, <br> tags become
+# newlines, and every newline is a hard sentence boundary: each line is segmented on its own.
+# Every returned sentence is stripped; empty pieces are dropped.
+
+SEGMENTER_NAME = "pysbd"
+SEGMENTER_LANGUAGE = "en"
+_BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_NEWLINES = re.compile(r"\r\n|\r|\n")
+
+
+@functools.lru_cache(maxsize=1)
+def _segmenter():
+    with warnings.catch_warnings():  # pySBD 0.3.4 has invalid escape sequences (harmless SyntaxWarnings on 3.12)
+        warnings.simplefilter("ignore", SyntaxWarning)
+        import pysbd
+    return pysbd.Segmenter(language=SEGMENTER_LANGUAGE, clean=False)
+
+
+def segmenter_info() -> dict[str, Any]:
+    """Written into the corpus metadata, so every corpus records exactly how it was split."""
+    return {
+        "name": SEGMENTER_NAME,
+        "version": importlib.metadata.version("pysbd"),
+        "language": SEGMENTER_LANGUAGE,
+        "clean": False,
+        "br_to_newline": True,
+        "newline_is_boundary": True,
+        "strip_and_drop_empty": True,
+    }
+
+
+def br_to_newline(text: str) -> str:
+    return _BR.sub("\n", text)
+
 
 def segment(text: str) -> list[str]:
-    """Split a review into sentences with the ONE segmenter of the study."""
-    raise NotImplementedError(
-        "Sentence segmenter not chosen yet: docs/OPEN_QUESTIONS.md Q1 (pySBD / spaCy / NLTK punkt, and version)."
-    )
+    """Split a review TEXT (never the title, decided N1) into sentences with the study's one segmenter."""
+    out: list[str] = []
+    for line in _NEWLINES.split(br_to_newline(text)):
+        if not line.strip():
+            continue
+        for piece in _segmenter().segment(line):
+            piece = piece.strip()
+            if piece:
+                out.append(piece)
+    return out
+
+
+def normalise_for_dedup(text: str) -> str:
+    """Q2: lowercase + whitespace normalisation (runs of whitespace -> one space, stripped).
+    <br> tags count as whitespace here, so the same text with and without <br> is a duplicate."""
+    return " ".join(br_to_newline(text).lower().split())
 
 
 @dataclass(frozen=True)
@@ -39,6 +90,8 @@ class Review:
     def from_dict(cls, d: dict[str, Any]) -> "Review":
         """From a stored record whose ``sentences`` are in ORIGINAL order (uid = position)."""
         v = d.get("verdict_index")
+        if v is not None and not isinstance(v, str) and v != v:  # NaN from a parquet/CSV column
+            v = None
         return cls(
             review_id=str(d["review_id"]),
             parent_asin=str(d["parent_asin"]),

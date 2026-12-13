@@ -1,0 +1,11 @@
+# Stage `prepare` (protocol A, H): raw jsonl -> de-duplicated, segmented corpus of long reviews,
+# with the count after each filter and a kept-vs-discarded comparison.
+#   python -m src.train --config configs/prepare.yaml --set run_name=prepare_v1
+# Writes into data.processed_dir: scan.parquet, segments/shard_*.parquet, corpus.parquet,
+# corpus_meta.json, filter_counts.json, kept_vs_discarded.json. Resumable shard by shard.
+stage: prepare
+prepare:
+  workers: null            # null = all cores but one; 0 = in-process (tests)
+  shard_lines: 200000      # raw lines per segmentation shard (unit of resume)
+  task_reviews: 500        # reviews per worker task
+  token_audit_tokenizer: siebert/sentiment-roberta-large-english   # per-sentence token counts (protocol H), incl. special tokens

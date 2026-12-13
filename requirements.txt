@@ -6,9 +6,10 @@ accelerate>=0.33
 pyyaml>=6.0
 numpy
 pandas
+pyarrow          # parquet for corpus / splits / predictions
 scikit-learn
 scipy
-pysbd            # sentence segmenter candidate, TO CONFIRM (docs/OPEN_QUESTIONS.md)
+pysbd==0.3.4     # sentence segmenter, decided Q1 (2026-12-14); version is checked against configs/base.yaml
 tqdm
 wandb            # optional, enabled by config
 pytest
