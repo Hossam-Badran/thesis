@@ -6,8 +6,8 @@ Laptop (VS Code + Claude Code) -> GitHub -> Colab (GPU) -> Google Drive (runs, c
 Notebooks hold no logic; all code is in `src/`.
 
 ## Status
-`PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging), step 2 (checkpoint, resumable sampler).
-Next: step 3 (invariant tests). Step 4 (data) waits on Q1, Q2, Q3, N1, N2.
+`PLAN.md` approved 2026-12-13. Done: step 1 (utils: paths, config, seeding, logging), step 2 (checkpoint, resumable sampler), step 3 (fixtures + the six invariant tests).
+Next: step 4 (data), which waits on Q1, Q2, Q3, N1, N2.
 
 ## Setup (laptop)
 ```bash
