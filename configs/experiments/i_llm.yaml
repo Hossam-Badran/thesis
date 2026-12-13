@@ -1,0 +1,14 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: i_llm
+protocol_section: I
+description: LLM settings and variance design.
+llms: []                    # TO CONFIRM: 2-3 models incl. a smaller one; record versions + dates
+temperature: 0.0            # or lowest possible
+runs_per_condition: 3
+primary_prompt: null        # TO CONFIRM text
+prompt_variants: {n: null, applied_to: random_50_review_subset, model: primary_only}   # 3-5 variants, TO CONFIRM n
+randomise_condition_order: true
+full_design: [conditions, models, runs]   # with the primary prompt only
+bootstrap: {n_resamples: 10000, ci: 0.95, paired: true, contrast: verdict_move_minus_control_move}
+record: [model_version, date, settings]

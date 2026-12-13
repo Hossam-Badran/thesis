@@ -1,0 +1,22 @@
+# Stage A: weak-supervision pretraining of the verdict DETECTOR.
+# Weak label = sentence whose sentiment is closest to the star rating (PROTOCOL B).
+# Decided 2026-12-13: no MLM stage. Stage A = protocol A (weak-label detector pretraining).
+# No review from any human fold, and no product that appears in a human fold, enters the weak pool.
+stage: weak_pretrain
+model:
+  backbone: siebert/sentiment-roberta-large-english   # SiEBERT, decided 2026-12-13 (RoBERTa-large, 355M)
+  head: verdict_scorer        # one score per sentence, softmax over the review
+  max_sentence_tokens: 512
+  init_from: null
+data:
+  pool: weak
+  exclude_human_reviews: true
+  exclude_human_products: true
+  n_reviews: 20000
+  weak_labeler: nlptown/bert-base-multilingual-uncased-sentiment   # sentence -> predicted stars 1-5
+  weak_label_rule: argmin_abs(predicted_stars - review_stars)   # expected value vs argmax: TO CONFIRM
+optim:
+  lr: 2.0e-5                  # TO CONFIRM (#15)
+  epochs: 2
+  batch_reviews: 4             # RoBERTa-large on a T4; use grad accumulation if needed
+loss: cross_entropy_over_sentences

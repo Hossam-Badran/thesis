@@ -1,0 +1,13 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: c_equal_weight
+protocol_section: C
+description: Classical method. Equal-weight average of sentence sentiment, no verdict detection.
+sentence_classifier: cardiffnlp/twitter-roberta-base-sentiment-latest   # decided; off the shelf, differs from nlptown weak labeller
+sentence_score: p_pos_minus_p_neg      # TO CONFIRM
+aggregation: mean
+decision_threshold: 0.0                # TO CONFIRM
+data: {source: human_test_folds}
+movement:
+  operate_on: segmented_sentence_list  # never re-run the splitter
+  expected_flip_rate: 0.0              # exactly; non-zero = implementation error

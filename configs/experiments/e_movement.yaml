@@ -1,0 +1,34 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: e_movement
+protocol_section: E
+description: Move only the verdict sentence; compare with a random non-verdict control. Effect = verdict flip rate - control flip rate.
+data:
+  source: human_annotated
+  exclude_verdict_none: true
+  require_context_window_fit: true   # section H; excluded count is reported
+  verdict_index_source: gold         # TO CONFIRM
+conditions:
+  - {name: original,       move: none,        target: null}
+  - {name: verdict_start,  move: verdict,     target: start}
+  - {name: verdict_middle, move: verdict,     target: middle}
+  - {name: verdict_end,    move: verdict,     target: end}
+  - {name: control_start,  move: non_verdict, target: start}
+  - {name: control_middle, move: non_verdict, target: middle}
+  - {name: control_end,    move: non_verdict, target: end}
+control_sentence: {selection: random_non_verdict, n_per_review: 1, seed: 2026}   # n_per_review TO CONFIRM
+middle_index: null                   # TO CONFIRM (even/odd sentence counts)
+already_at_target: null              # TO CONFIRM
+models:
+  longformer:
+    checkpoint: null                 # TO CONFIRM: public sentiment-fine-tuned Longformer, or brief fine-tune on a disjoint review set
+    max_length: 4096
+    note: departs from "only RoBERTa is fine-tuned"; document it
+  llms: {see: i_llm.yaml}
+  sentence_baseline: {see: c_equal_weight.yaml, expected_flip_rate: 0.0}
+metrics: [flip_rate, net_flip_rate, accuracy]
+naturalness:
+  human_judged_sample: null          # TO CONFIRM sample size
+  criteria: [broken_pronoun_reference, broken_connective]
+  report: proportion_still_coherent
+bootstrap: {n_resamples: 10000, ci: 0.95, paired: true, resample_unit: review}

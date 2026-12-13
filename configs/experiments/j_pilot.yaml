@@ -1,0 +1,30 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: j_pilot
+protocol_section: J
+description: Quick pilot before the full experiment.
+data:
+  start: double_annotated_50
+  extend_to: 200            # only if kappa > 0.6
+models:
+  llms: 2-3 incl. a smaller one   # see i_llm.yaml
+  longformer: sentiment_capable
+  sentence_baseline: reference
+conditions: {see: e_movement.yaml}
+measurements: [verdict_match_with_humans, net_flip_rate, run_to_run_agreement, prompt_sensitivity, naturalness]
+decision_rules:             # applied to the 95% CI of the NET flip rate (minus control), fixed in advance
+  small_effect:  {upper_bound_below: 0.05, action: emphasise dilution, dataset and detector; report null with CIs}
+  real_effect:   {lower_bound_above: 0.05, continue_full_plan_if_point_estimate_above: 0.10}
+  inconclusive:  {interval_straddles: 0.05, action: extend pilot (more reviews, longer padded contexts, weaker models)}
+verdict_match_rules:        # to agree with supervisor
+  llm_match_reference: 0.70
+  if_llm_at_or_above: detector framed as cheap/consistent/local alternative; LLM only as extra TRAINING source, never test labels
+  if_llm_clearly_lower: detector accuracy advantage is part of the story
+checks_before_moving_on:
+  - kappa_above_0.6
+  - movement_edits_checked_for_broken_references
+  - equal_weight_and_verdict_weighted_flip_rate_exactly_0
+  - b_shuffle_test_passes
+  - every_review_fits_every_window_and_every_sentence_under_512
+  - thresholds_written_and_agreed_in_advance
+supervisor_signoff_date: null   # TO CONFIRM

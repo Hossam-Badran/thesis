@@ -1,0 +1,21 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: e2_remedy
+protocol_section: E2
+description: Verdict-weighted pipeline under movement vs position-sensitive whole-review models.
+pipeline:
+  detector: {from: b_cv}
+  sentence_classifier: cardiffnlp/twitter-roberta-base-sentiment-latest   # decided; off the shelf, differs from nlptown weak labeller
+  aggregation: verdict_weighted
+  verdict_weight: null             # TO CONFIRM, chosen on training folds only
+  on_detector_none: equal_weight   # TO CONFIRM
+conditions: {see: e_movement.yaml}
+position_sensitive_models: [longformer, llms]
+per_model_report: [acc_original, acc_start, acc_middle, acc_end, gap_best_minus_middle, mean_acc, worst_position_acc]
+success_criterion:                 # fixed in advance
+  pipeline_acc_ge_each_model_mean_acc: true
+  pipeline_acc_gt_each_model_worst_position_acc: true
+  test: paired_bootstrap
+dilution_gain: verdict_weighted_minus_equal_weight
+report_inference_cost: true
+bootstrap: {n_resamples: 10000, ci: 0.95, paired: true, resample_unit: review}

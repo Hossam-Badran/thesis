@@ -1,0 +1,22 @@
+# Shared by every run. Merged first, then the named config, then --set overrides.
+project: buried-verdicts
+run_name: null            # required, set with --set run_name=...
+seed: 42                  # TO CONFIRM (docs/OPEN_QUESTIONS.md)
+paths:
+  data_root: ${DATA_ROOT}  # resolved by src/utils/paths.py
+  run_root: ${RUN_ROOT}
+data:
+  dataset: amazon_reviews_2023
+  category: Video_Games
+  min_sentences: 25
+  group_key: parent_asin
+  segmenter: pysbd        # TO CONFIRM
+checkpoint:
+  save_every_steps: 200
+  keep_last_k: 3
+  best_metric: val/top1_acc
+  best_mode: max
+resume: auto
+logging:
+  log_every_steps: 20
+  wandb: false

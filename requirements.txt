@@ -1,0 +1,14 @@
+# Python 3.12 (matches Colab). Python 3.9 is not supported by current torch/transformers/numpy.
+torch>=2.2
+transformers>=4.44
+datasets>=2.20
+accelerate>=0.33
+pyyaml>=6.0
+numpy
+pandas
+scikit-learn
+scipy
+pysbd            # sentence segmenter candidate, TO CONFIRM (docs/OPEN_QUESTIONS.md)
+tqdm
+wandb            # optional, enabled by config
+pytest

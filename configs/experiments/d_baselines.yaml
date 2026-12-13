@@ -1,0 +1,15 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: d_baselines
+protocol_section: D
+description: Aggregation baselines the detector must beat on verdict accuracy AND final sentiment accuracy (with CIs).
+data: {source: human_test_folds}
+baselines:
+  last_sentence:  {verdict: last_sentence, weighting: verdict_weighted}
+  max_confidence: {verdict: most_confident_sentence, weighting: verdict_weighted}
+  llm_finder:     {verdict: llm_names_sentence, llm: see i_llm.yaml}
+  equal_weight:   {see: c_equal_weight.yaml}
+compare_to: detector               # from b_cv
+metrics: [verdict_top1_acc, sentiment_acc]
+bootstrap: {n_resamples: 10000, ci: 0.95, paired: true, resample_unit: review}
+verdict_weight: null               # TO CONFIRM (fixed value vs detector probability)

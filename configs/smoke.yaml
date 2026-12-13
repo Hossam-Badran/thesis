@@ -1,0 +1,15 @@
+# Tiny CPU config used by scripts/smoke.sh. ~20 steps on 50 examples.
+stage: weak_pretrain
+model:
+  backbone: hf-internal-testing/tiny-random-roberta
+  head: verdict_scorer
+  max_sentence_tokens: 64
+data:
+  pool: fixture
+  n_reviews: 50
+optim:
+  lr: 1.0e-4
+  max_steps: 20
+  batch_reviews: 2
+checkpoint:
+  save_every_steps: 5

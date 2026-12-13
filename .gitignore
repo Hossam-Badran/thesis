@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+runs/
+*.pt
+*.tmp
+wandb/
+data/raw/
+data/processed/
+.env

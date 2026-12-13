@@ -1,0 +1,15 @@
+# v0.2, 2026-12-13. Follows docs/PROTOCOL.md (updated plan). '# TO CONFIRM' = see docs/OPEN_QUESTIONS.md
+
+experiment: h_token_audit
+protocol_section: H
+description: Selection-bias reporting and context-window audit.
+filter_counts: report_after_each_filter
+compare_kept_vs_discarded: true
+scope_statement: "long reviews (>=25 sentences) in Video_Games"
+second_category: {name: null, n_annotated: 200}   # TO CONFIRM category; optional 15-sentence threshold test
+whole_review_models:                               # each with its OWN tokenizer
+  - {name: longformer, window: 4096}
+  - {name: llms, window: per_model}                # see i_llm.yaml
+report: [max_tokens, mean_tokens, length_distribution]
+over_window: exclude_and_report_count
+sentence_model: {name: roberta, max_tokens_per_sentence: 512}
